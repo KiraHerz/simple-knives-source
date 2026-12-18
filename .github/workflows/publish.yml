@@ -1,0 +1,93 @@
+name: Publish approved version
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Код версии из закрытого предпросмотра (12 знаков)'
+        required: true
+        type: string
+      publish:
+        description: 'Опубликовать на сайте. Без отметки выполняется только проверка.'
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simple-knives-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify the selected preview without running any project code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9a-f]{12}$ ]] || { echo 'Invalid preview code'; exit 1; }
+          git init -q --bare candidate.git
+          git -C candidate.git -c credential.helper='!gh auth git-credential' fetch -q --depth=1 \
+            "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/codex/preview:refs/heads/preview refs/heads/main:refs/heads/main
+          test "$(git -C candidate.git rev-parse main)" = "$GITHUB_SHA"
+          test "$(git -C candidate.git show preview:source.txt)" = "$GITHUB_SHA" || { echo 'Wait for the current main build'; exit 1; }
+          git -C candidate.git show preview:index.html > candidate.html
+          test -s candidate.html
+          digest=$(sha256sum candidate.html | cut -d' ' -f1)
+          test "$(git -C candidate.git show preview:SHA256SUMS)" = "$digest  index.html"
+          test "${digest:0:12}" = "$VERSION" || { echo 'This is not the selected version'; exit 1; }
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+          echo "Verified preview $VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check publishing access and push only when requested
+        env:
+          PAGES_KEY: ${{ secrets.SIMPLE_KNIVES_PAGES_KEY }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGES_KEY" || { echo 'Pages deploy key is missing'; exit 1; }
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          ssh-add -q - <<< "$PAGES_KEY"
+          unset PAGES_KEY
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/github_hosts"
+          export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/github_hosts"
+          git init -q -b main public
+          cd public
+          git remote add origin git@github.com:KiraHerz/simple-knives.git
+          git fetch --depth=1 origin main
+          test "$(git ls-tree --name-only FETCH_HEAD)" = "$(printf '.nojekyll\nindex.html')"
+          git read-tree FETCH_HEAD
+          cp ../candidate.html index.html
+          git add -- index.html
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -p FETCH_HEAD -m "Publish Simple Knives ${DIGEST:0:12}")
+          if [[ "$PUBLISH" != true ]]; then
+            git push --dry-run origin "$commit:refs/heads/main"
+            echo 'Dry run passed. The public site was not changed.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$tree" != "$(git rev-parse 'FETCH_HEAD^{tree}')" ]]; then
+            git push origin "$commit:refs/heads/main"
+          else
+            echo "This version is already on main." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Verify the public page matches the approved build
+        if: inputs.publish
+        run: |
+          set -euo pipefail
+          for i in {1..24}; do
+            if curl --fail --silent --show-error --max-time 10 "https://kiraherz.github.io/simple-knives/?v=$DIGEST&try=$i" -o live.html &&
+               cmp -s candidate.html live.html; then
+              echo '[Simple Knives](https://kiraherz.github.io/simple-knives/) verified' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'The live page does not match the approved file yet. Check GitHub Pages.'
+          exit 1

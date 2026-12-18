@@ -2,9 +2,11 @@
 
 В закрытом репозитории [simple-knives-source](https://github.com/KiraHerz/simple-knives-source) сохранены рабочие файлы на 18 декабря 2026 года. [Публичный сайт](https://kiraherz.github.io/simple-knives/) размещён отдельно в [simple-knives](https://github.com/KiraHerz/simple-knives).
 
+Для работы без скачивания откройте [инструкцию по сборке и публикации](README.md). Ниже описано восстановление исходной копии. Для неё используйте [снимок от 18 декабря](https://github.com/KiraHerz/simple-knives-source/tree/047dc849490a80a35cd981a22491a66e04196deb). Контрольные суммы относятся к этому снимку.
+
 ## Открыть сайт
 
-Скачайте ветку `main` через Code → Download ZIP и распакуйте архив. Откройте `dist/index.html` в браузере. Внутри есть изображения, шрифты и скрипты. Подключение к интернету для просмотра не требуется.
+Скачайте исходный снимок через Code → Download ZIP и распакуйте архив. Откройте `dist/index.html` в браузере. Внутри есть изображения, шрифты и скрипты. Подключение к интернету для просмотра не требуется.
 
 ## Вернуться к работе
 
@@ -15,6 +17,7 @@
 ```sh
 git clone https://github.com/KiraHerz/simple-knives-source.git simple-knives
 cd simple-knives
+git switch --detach 047dc849490a80a35cd981a22491a66e04196deb
 ```
 
 Установите Node.js 24. В папке проекта выполните следующие команды. В Windows PowerShell можно использовать `npm.cmd` вместо `npm`.
