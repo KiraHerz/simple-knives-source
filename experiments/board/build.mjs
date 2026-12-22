@@ -26,7 +26,8 @@ const html=`<!doctype html>
 *{box-sizing:border-box}
 body,h1,p{margin:0}
 body{background:#f8f8f8;color:#101010;font:400 16px/1.1 Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-.story{height:365vh;height:calc(265svh + 100dvh)}
+/* Round the sticky boundary to the same CSS pixels as native scrollY. */
+.story{height:365vh;height:calc(265svh + 100dvh);height:round(up,calc(265svh + 100dvh),1px)}
 main{width:100%;height:100vh;height:100dvh;position:sticky;top:0;overflow:hidden;isolation:isolate}
 ${rules}
 @media (max-width:520px) and (max-aspect-ratio:6/5) {

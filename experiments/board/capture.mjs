@@ -24,6 +24,35 @@ async function open(width,height,frames){
   return page
 }
 try {
+  // Exercise native scroll and layout before committing to the full render.
+  const check=await open(1100,720,false)
+  const replay=check.getByRole('button')
+  await replay.waitFor({state:'visible'})
+  await replay.click()
+  await replay.waitFor({state:'hidden',timeout:5000})
+  await replay.waitFor({state:'visible',timeout:10000})
+  async function scrollStory(){
+    await check.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight))
+    await check.waitForFunction(()=>document.querySelector('.statement').style.opacity==='1' &&
+      !document.querySelector('.statement .pending') && document.querySelector('h1').style.opacity==='0')
+    const top=await check.locator('main').evaluate(el=>el.getBoundingClientRect().top)
+    assert.equal(top,0,'Unexpected sticky offset: '+top)
+    await check.evaluate(()=>scrollTo(0,0))
+    await check.waitForFunction(()=>document.querySelector('.statement').style.opacity==='0' &&
+      document.querySelector('.hint').style.opacity==='1')
+  }
+  await scrollStory()
+  await check.setViewportSize({width:390,height:844})
+  await scrollStory()
+  console.log('Passed desktop and mobile native scroll in both directions')
+  await check.emulateMedia({reducedMotion:'reduce'})
+  await check.reload()
+  await replay.waitFor({state:'visible'})
+  assert.equal(await check.locator('h1').evaluate(n=>getComputedStyle(n).opacity),'1')
+  await scrollStory()
+  assert.deepEqual(errors,[])
+  console.log('Passed replay, resize, reduced motion and console checks')
+  await check.close()
   for(const [name,w,h] of [['desktop',1280,800],['mobile',468,1012]]){
     const page=await open(w,h,true)
     await mkdir('frames/'+name,{recursive:true})
@@ -98,30 +127,4 @@ try {
     '} @media(max-aspect-ratio:4/5){main.still{--poster:'+await fallback('mobile')+
     ';--second:'+await fallback('mobile-statement')+'}}</style>'))
   assert.deepEqual(errors,[])
-  const check=await open(1100,720,false)
-  const replay=check.getByRole('button')
-  await replay.waitFor({state:'visible'})
-  await replay.click()
-  await replay.waitFor({state:'hidden',timeout:5000})
-  await replay.waitFor({state:'visible',timeout:10000})
-  async function scrollStory(){
-    await check.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight))
-    await check.waitForFunction(()=>document.querySelector('.statement').style.opacity==='1' &&
-      !document.querySelector('.statement .pending') && document.querySelector('h1').style.opacity==='0')
-    assert.equal(await check.locator('main').evaluate(el=>el.getBoundingClientRect().top),0)
-    await check.evaluate(()=>scrollTo(0,0))
-    await check.waitForFunction(()=>document.querySelector('.statement').style.opacity==='0' &&
-      document.querySelector('.hint').style.opacity==='1')
-  }
-  await scrollStory()
-  await check.setViewportSize({width:390,height:844})
-  await scrollStory()
-  console.log('Passed desktop and mobile native scroll in both directions')
-  await check.emulateMedia({reducedMotion:'reduce'})
-  await check.reload()
-  await replay.waitFor({state:'visible'})
-  assert.equal(await check.locator('h1').evaluate(n=>getComputedStyle(n).opacity),'1')
-  await scrollStory()
-  assert.deepEqual(errors,[])
-  console.log('Passed replay, resize, reduced motion and console checks')
 } finally { await browser.close() }
