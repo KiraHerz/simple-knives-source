@@ -272,7 +272,7 @@ function makePolish() {
   return tex
 }
 
-export async function makeView(root) {
+export async function makeView(root, mountStage) {
   const surface=root.querySelector('.surface'), stamp=root.querySelector('.mark')
   await Promise.all([surface.decode(),stamp.decode()])
   const canvas=document.createElement('canvas')
@@ -299,6 +299,7 @@ export async function makeView(root) {
   const section=makeSection(geo,material,n)
   mesh.add(intact,section.group)
   scene.add(mesh)
+  const stage = mountStage?.({scene,mesh,geo,n,uniforms,camera})
   let width,height,lost=false
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
@@ -329,6 +330,7 @@ export async function makeView(root) {
     if(section.group.visible)section.spread(p.spread)
     uniforms.tilt.value=Math.sin(p.roll)
     uniforms.mark.value=p.mark
+    stage?.(p,w,h)
     renderer.render(scene,camera)
     if(section.group.visible)section.project(camera,p.guides,w,h)
     root.classList.add('rendered')

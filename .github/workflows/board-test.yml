@@ -1,0 +1,99 @@
+name: Private board study
+on:
+  push:
+    branches: [codex/board-study]
+permissions:
+  contents: read
+concurrency:
+  group: board-study
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Assemble isolated hero
+        run: |
+          npm ci --no-fund --no-audit
+          node experiments/board/build.mjs
+      - name: Render real WebGL frames with a fixed clock
+        run: |
+          npm install --prefix "$RUNNER_TEMP/checks" --no-fund --no-audit --ignore-scripts --no-save playwright-core@1.56.1
+          cp experiments/board/capture.mjs "$RUNNER_TEMP/checks/"
+          node "$RUNNER_TEMP/checks/capture.mjs"
+      - name: Encode review loops
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            python3 -m pip install --target "$RUNNER_TEMP/encoder" imageio-ffmpeg==0.6.0
+            export PYTHONPATH="$RUNNER_TEMP/encoder"
+            encoder=$(python3 -c 'import imageio_ffmpeg as ff; print(ff.get_ffmpeg_exe())')
+          else
+            encoder=ffmpeg
+          fi
+          for size in desktop mobile; do
+            width=900
+            if test "$size" = mobile; then width=360; fi
+            "$encoder" -loglevel error -framerate 30 -i "frames/$size/%03d.png" -vf "tpad=stop_mode=clone:stop_duration=1.35,format=yuv420p" -c:v libx264 -preset fast -crf 16 -movflags +faststart "preview/$size.mp4"
+            "$encoder" -loglevel error -framerate 30 -i "frames/$size/%03d.png" -filter_complex "fps=25,scale=$width:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" -final_delay 140 -loop 0 "preview/$size.gif"
+          done
+          ls -lh preview
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: board-test
+          path: preview/
+          retention-days: 7
+          if-no-files-found: error
+  review:
+    needs: render
+    if: github.ref == 'refs/heads/codex/board-study'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: board-test
+          path: preview
+      - name: Store only in the private board preview branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: preview
+        run: |
+          set -euo pipefail
+          git init -q -b codex/board-preview
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config credential.helper '!gh auth git-credential'
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          test "$(git ls-remote origin refs/heads/codex/board-study | cut -f1)" = "$GITHUB_SHA"
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/codex/board-preview >/dev/null; then
+            git fetch --depth=1 origin refs/heads/codex/board-preview
+            parent=(-p FETCH_HEAD)
+          fi
+          echo "$GITHUB_SHA" > source.txt
+          cat > README.md <<'END'
+          # Simple Knives · The Chef
+
+          Тест первого экрана. Анимация повторяется автоматически.
+
+          ![Нож входит в доску из ореха](desktop.gif)
+
+          [Видео для компьютера](desktop.mp4) · [Видео для телефона](mobile.mp4) · [Интерактивная версия с повтором](index.html)
+
+          ## На телефоне
+
+          ![Мобильный вариант](mobile.gif)
+          END
+          git add -- README.md source.txt index.html *.jpg *.gif *.mp4
+          snapshot=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Review board study ${GITHUB_SHA:0:8}")
+          git push origin "$snapshot:refs/heads/codex/board-preview"
