@@ -13,44 +13,63 @@ function smooth(t){
   const u=clamp(t)
   return u*u*(3-2*u)
 }
-const startDrop=.06, fall=1.06, strike=startDrop+fall
-const duration=strike+1.50
+// The same clock drives the camera, steel and type, including on Replay.
+const strike=2.56, duration=4.10
+const mix=(a,b,t)=>a+(b-a)*t
 let render,frame=0,start=null,time=0
 function draw(t){
   time=t
   const w=stage.clientWidth, h=stage.clientHeight
-  const aspect=w/h, narrow=aspect<.85
-  const landing=narrow?.222:.25
-  const size=narrow?Math.min(.769,aspect*1.55):.875
-  const slant=narrow?.252:.393
-  const targetX=narrow?-Math.min(aspect*.134,.105):-.132
-  const u=clamp((t-startDrop)/fall)
+  const aspect=w/h
+  const wide=smooth((aspect-.5)/.83)
+  const size=Math.min(mix(.803,.897,wide),aspect*1.72)
+  const slant=mix(.25,.394,wide)
+  const targetX=-Math.min(.135,aspect*.14)
+  const landing=mix(.24,.262,wide)
+
+  // Track along the hammered part first. Dolly distance changes
+  // geometrically so the pullback doesn't race through the close-up.
+  const pan=smooth((t+.36)/1.87)
+  const retreat=smooth((t-.32)/1.53)
+  const reframe=smooth((t-1.15)/.91)
+  const push=smooth((t-2.29)/.84)
+  const overview=mix(.874,1,push)
+  const zoom=overview*Math.exp((1-retreat)*Math.log(mix(4.95,8.75,wide)))
+  const follow=1-smooth((t-2.04)/.52)
+  const gazeX=targetX*(1-1/overview)+mix(.022,.019,wide)*follow
+  const gazeY=landing*(1/overview-1)+mix(.154,.161,wide)*follow
+
+  // Keep the handle in view as the spine turns towards the lens.
+  // The broad face comes back into the light just before the drop.
+  const rollIn=smooth((t+.26)/1.53)
+  const turn=smooth((t-1.01)/1.33)
+  const arc=clamp((t-1.6)/(strike-1.6))
+  const swingIn=arc*arc*(1.72-.72*arc)
+  const high=mix(.467,.958,wide)+.097*(1-pan)
+  const angle=mix(high,slant,swingIn)
+  const fall=clamp((t-1.91)/(strike-1.91))
+  const gap=mix(.307,.384,wide)*(1-fall*fall)
+  const left=.36*size*(Math.sin(angle)-Math.sin(slant))
+  pin.set(targetX-left+gap*.104,gap-landing,0)
+
+  // Arrest the point inside the wood. The handle follows through
+  // around the cut, with a much smaller return and no tip rebound.
   const after=Math.max(0,t-strike)
-  // Gain speed through the fall. The last centimetre is the braking
-  // distance in the timber. Never reverse the tip after contact.
-  const gap=(.645+landing)*(1-u*(.36+.64*u))
-  const seat=clamp(after/.035)
-  const bury=.027*seat*(2-seat)
-  pin.set(targetX+gap*(narrow?.215:.37),gap-landing,0)
-  // Delay the roll until the tip is about to enter frame. The blade
-  // passes edge-on on the way down and opens towards the viewer.
-  const spin=clamp((u-.24)/.76)
-  const turn=spin*spin*(2.5-1.5*spin)
-  // Carry the last bit of axial velocity into a short torsional response.
-  // The longer, slower rocking motion pivots around the cut in the wood.
-  const twist=Math.exp(-9*after)*Math.sin(21*after)
-  const swing=Math.exp(-4.8*after)*Math.sin(18*after)
-  const tilt=slant+.21*(1-u*u)-.073*swing
-  const roll=-.118-2.524*(1-turn)
-    +.05*twist-.028*Math.exp(-9*after)*Math.cos(21*after)
-  const pose={length:size*h,angle:Math.PI+tilt,roll,
-    pitch:.036+.115*(1-u)-.023*twist,mark:1,x:w/2,y:h/2,pin,bury}
+  const seat=clamp(after/.036)
+  const bury=.026*seat*(2-seat)
+  const shake=Math.exp(-6.7*after)*Math.sin(20*after)
+  const torsion=Math.exp(-10*after)*Math.sin(24*after)
+  const tilt=angle-.052*shake
+  const roll=-3.27+.45*rollIn+2.702*turn+.033*torsion
+  const pitch=.039+.103*(1-smooth((t-1.57)/.99))-.009*torsion
+  const pose={length:size*h,angle:Math.PI+tilt,roll,pitch,mark:1,x:w/2,y:h/2,pin,bury,
+    zoom,landing,gazeX,gazeY,reframe,track:mix(.262,.461,pan)}
   render(pose,w,h)
-  const title=smooth((after-.115)/.77)
-  type.style.opacity=smooth((after-.11)/.46)
+  const title=smooth((after-.365)/.91)
   type.style.clipPath=title===1?'none':'inset('+(100-100*title)+'% 0 0)'
-  button.style.opacity=smooth((after-.86)/.45)
-  button.disabled=after<.86
+  type.style.opacity=title>0?'1':'0'
+  button.style.opacity=smooth((after-1.06)/.38)
+  button.disabled=after<1.06
 }
 function tick(now){
   start??=now

@@ -2,6 +2,7 @@ import {
   BufferGeometry, Float32BufferAttribute, Mesh, Group, DataTexture, RedFormat,
   LinearFilter, RepeatWrapping, ShaderMaterial, PlaneGeometry, Vector3
 } from 'three'
+import { lightSteel } from './steel.js'
 
 // Coordinates are relative to board width. The upper face is local y = 0.
 // Concentric rounded contours describe the two rolled edges and milled channel.
@@ -118,8 +119,8 @@ void main(){
   vec2 a=reach.xz/max(d,.0001);
   float s=dot(diff,a);
   float offset=dot(diff,vec2(-a.y,a.x));
-  float height=max(0.,contact.y)+reach.y*clamp(s/d,0.,1.);
-  float width=.0024+.17*height;
+  float height=max(0.,contact.y)+reach.y*clamp(s/max(d,.0001),0.,1.);
+  float width=.0024+.17*max(0.,height);
   float body=bell(offset/width)*smoothstep(-width,width,s)*(1.-smoothstep(d-width,d+width,s));
   float core=bell(offset/(.001+.04*height))*smoothstep(-.003,.018,s);
   float shade=(body*.39+core*.13)*exp(-height*3.1);
@@ -139,7 +140,11 @@ void main(){
   gl_FragColor=vec4(.105,.058,.031,.18*soft+.45*nearEdge);
 }`
 
-export function mountBoard({scene,mesh,geo,n,uniforms}){
+export function mountBoard({scene,mesh,geo,n,uniforms,camera}){
+  const focus=new Vector3()
+  const distance=camera.position.z
+  const blade=mesh.children.find(child=>child.geometry===geo)
+  const studio=lightSteel(blade.material)
   const rig=new Group()
   const contact=new Vector3(), reach=new Vector3()
   const data={grain:{value:noiseMap()},logo:uniforms.ribbon,incision:{value:0},
@@ -157,10 +162,10 @@ export function mountBoard({scene,mesh,geo,n,uniforms}){
   const anchor=new Vector3(),end=new Vector3()
   return (pose,w,h)=>{
     const aspect=w/h, narrow=aspect<.85
-    const scale=Math.min(1.045,aspect*.87)
+    const scale=Math.min(1.118,aspect*.877)
     rig.scale.setScalar(scale)
     rig.rotation.set(narrow?.235:.125,-.205,0,'XYZ')
-    rig.position.set(0,narrow?-.222:-.25,0)
+    rig.position.set(0,-pose.landing,0)
     rig.updateMatrixWorld()
     // The true mesh point penetrates the wood. Lock a point just above
     // it at contact so that the surface occludes the buried steel.
@@ -168,7 +173,17 @@ export function mountBoard({scene,mesh,geo,n,uniforms}){
     anchor.y-=pose.bury
     anchor.multiplyScalar(mesh.scale.x).applyQuaternion(mesh.quaternion)
     mesh.position.copy(pose.pin).sub(anchor)
-    contact.copy(tip).multiplyScalar(mesh.scale.x).applyQuaternion(mesh.quaternion).add(mesh.position)
+    // Follow a point in the steel, then release the camera to frame
+    // both objects. One perspective lens for the whole take.
+    focus.set(.021,.5-pose.track,0).multiplyScalar(mesh.scale.x)
+      .applyQuaternion(mesh.quaternion).add(mesh.position)
+    camera.position.set(
+      focus.x+(pose.gazeX-focus.x)*pose.reframe,
+      focus.y+(pose.gazeY-focus.y)*pose.reframe,
+      distance/pose.zoom+focus.z*(1-pose.reframe))
+    studio.value=pose.landing
+    // The part of the blade under the top cannot cast a moving shadow.
+    contact.copy(pose.pin)
     end.set(0,-.415,0).multiplyScalar(mesh.scale.x).applyQuaternion(mesh.quaternion).add(mesh.position)
     rig.worldToLocal(contact)
     rig.worldToLocal(end)
@@ -178,6 +193,6 @@ export function mountBoard({scene,mesh,geo,n,uniforms}){
       v.z-=v.y*.54
     }
     reach.copy(end).sub(contact)
-    data.incision.value=pose.bury/.027
+    data.incision.value=pose.bury/.026
   }
 }

@@ -29,12 +29,25 @@ try {
     await mkdir('frames/'+name,{recursive:true})
     const {strike,duration}=await page.evaluate(()=>window.sampleTiming)
     const fps=50, impact=Math.round(strike*fps), end=Math.ceil(duration*fps)
-    const shots=new Map([[impact-23,'-turn'],[impact-9,'-drop'],[impact+4,'-contact'],[impact+12,'-return'],[end,'']])
+    const shots=new Map([
+      [0,'-macro'],[32,'-grain'],[53,'-pull'],[70,'-wide'],[82,'-turn'],
+      [95,'-open'],[impact-12,'-drop'],[impact-2,'-fall'],[impact+4,'-contact'],
+      [impact+12,'-return'],[impact+40,'-mask'],[end,'']
+    ])
     for(let i=0;i<=end;i++){
       await page.evaluate(t=>window.seekSample(t),i/fps)
       await page.screenshot({type:'png',path:'frames/'+name+'/'+String(i).padStart(3,'0')+'.png'})
       if(i%25===0) console.log(name,i)
-      if(shots.has(i))await page.screenshot({type:'jpeg',quality:94,path:'preview/'+name+shots.get(i)+'.jpg'})
+      if(shots.has(i)){
+        await page.screenshot({type:'jpeg',quality:94,path:'preview/'+name+shots.get(i)+'.jpg'})
+        const title=await page.locator('h1').evaluate(el=>{
+          const {opacity,clipPath}=getComputedStyle(el)
+          return [opacity,clipPath]
+        })
+        if(i<=impact+12)assert.equal(title[0],'0')
+        if(i===impact+40)assert.match(title[1],/^inset/)
+        if(i===end)assert.deepEqual(title,['1','none'])
+      }
     }
     await page.close()
   }
@@ -42,6 +55,7 @@ try {
   const html=await readFile('preview/index.html','utf8')
   await writeFile('preview/index.html',html.replace('</style>',
     'main.still{--poster:'+await fallback('desktop')+'} @media(max-aspect-ratio:4/5){main.still{--poster:'+await fallback('mobile')+'}}</style>'))
+  assert.deepEqual(errors,[])
   const check=await open(1100,720,false)
   const replay=check.getByRole('button')
   await replay.waitFor({state:'visible'})
