@@ -14,7 +14,8 @@ function smooth(t){
   return u*u*(3-2*u)
 }
 // The same clock drives the camera, steel and type, including on Replay.
-const strike=2.56, duration=4.10
+const strike=2.04, duration=strike+1.54
+const dropStart=1.28, pivotStart=1.35
 const mix=(a,b,t)=>a+(b-a)*t
 let render,frame=0,start=null,time=0
 function draw(t){
@@ -30,25 +31,27 @@ function draw(t){
   // Track along the hammered part first. Dolly distance changes
   // geometrically so the pullback doesn't race through the close-up.
   const pan=smooth((t+.36)/1.87)
-  const retreat=smooth((t-.32)/1.53)
-  const reframe=smooth((t-1.15)/.91)
-  const push=smooth((t-2.29)/.84)
+  const retreat=smooth((t-.32)/1.46)
+  const reframe=smooth((t-1.13)/.48)
+  const push=smooth((t-strike+.18)/.75)
   const overview=mix(.874,1,push)
   const zoom=overview*Math.exp((1-retreat)*Math.log(mix(4.95,8.75,wide)))
-  const follow=1-smooth((t-2.04)/.52)
+  // Release the camera while the knife is still rolling, so tracking
+  // never cancels out the plunge at the end of the pullback.
+  const follow=1-smooth((t-strike+.65)/.65)
   const gazeX=targetX*(1-1/overview)+mix(.022,.019,wide)*follow
-  const gazeY=landing*(1/overview-1)+mix(.154,.161,wide)*follow
+  const gazeY=landing*(1/overview-1)+mix(.134,.14,wide)*follow
 
   // Keep the handle in view as the spine turns towards the lens.
-  // The broad face comes back into the light just before the drop.
+  // The point is already descending as the broad face rotates into view.
   const rollIn=smooth((t+.26)/1.53)
-  const turn=smooth((t-1.01)/1.33)
-  const arc=clamp((t-1.6)/(strike-1.6))
+  const turn=smooth((t-1.06)/.94)
+  const arc=clamp((t-pivotStart)/(strike-pivotStart))
   const swingIn=arc*arc*(1.72-.72*arc)
-  const high=mix(.467,.958,wide)+.097*(1-pan)
+  const high=mix(.49,.958,wide)+.097*(1-pan)
   const angle=mix(high,slant,swingIn)
-  const fall=clamp((t-1.91)/(strike-1.91))
-  const gap=mix(.307,.384,wide)*(1-fall*fall)
+  const fall=clamp((t-dropStart)/(strike-dropStart))
+  const gap=mix(.27,.384,wide)*(1-fall*fall)
   const left=.36*size*(Math.sin(angle)-Math.sin(slant))
   pin.set(targetX-left+gap*.104,gap-landing,0)
 
@@ -61,7 +64,7 @@ function draw(t){
   const torsion=Math.exp(-10*after)*Math.sin(24*after)
   const tilt=angle-.052*shake
   const roll=-3.27+.45*rollIn+2.702*turn+.033*torsion
-  const pitch=.039+.103*(1-smooth((t-1.57)/.99))-.009*torsion
+  const pitch=.039+.103*(1-smooth((t-strike+.64)/.64))-.009*torsion
   const pose={length:size*h,angle:Math.PI+tilt,roll,pitch,mark:1,x:w/2,y:h/2,pin,bury,
     zoom,landing,gazeX,gazeY,reframe,track:mix(.262,.461,pan)}
   render(pose,w,h)

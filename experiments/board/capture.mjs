@@ -30,8 +30,8 @@ try {
     const {strike,duration}=await page.evaluate(()=>window.sampleTiming)
     const fps=50, impact=Math.round(strike*fps), end=Math.ceil(duration*fps)
     const shots=new Map([
-      [0,'-macro'],[32,'-grain'],[53,'-pull'],[70,'-wide'],[82,'-turn'],
-      [95,'-open'],[impact-12,'-drop'],[impact-2,'-fall'],[impact+4,'-contact'],
+      [0,'-macro'],[32,'-grain'],[53,'-pull'],[70,'-wide'],[75,'-turn'],
+      [83,'-open'],[impact-13,'-drop'],[impact-7,'-plunge'],[impact-2,'-fall'],[impact+4,'-contact'],
       [impact+12,'-return'],[impact+40,'-mask'],[end,'']
     ])
     for(let i=0;i<=end;i++){
