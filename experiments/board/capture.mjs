@@ -27,13 +27,14 @@ try {
   for(const [name,w,h] of [['desktop',1280,800],['mobile',468,1012]]){
     const page=await open(w,h,true)
     await mkdir('frames/'+name,{recursive:true})
-    for(let i=0;i<=72;i++){
-      await page.evaluate(t=>window.seekSample(t),i/30)
-      const image=await page.screenshot({type:'png',path:'frames/'+name+'/'+String(i).padStart(3,'0')+'.png'})
-      if(i%18===0) console.log(name,i)
-      if(i===72)await page.screenshot({type:'jpeg',quality:94,path:'preview/'+name+'.jpg'})
-      if(i===30)await page.screenshot({type:'jpeg',quality:94,path:'preview/'+name+'-contact.jpg'})
-      if(i===24)await page.screenshot({type:'jpeg',quality:94,path:'preview/'+name+'-drop.jpg'})
+    const {strike,duration}=await page.evaluate(()=>window.sampleTiming)
+    const fps=50, impact=Math.round(strike*fps), end=Math.ceil(duration*fps)
+    const shots=new Map([[impact-23,'-turn'],[impact-9,'-drop'],[impact+4,'-contact'],[impact+12,'-return'],[end,'']])
+    for(let i=0;i<=end;i++){
+      await page.evaluate(t=>window.seekSample(t),i/fps)
+      await page.screenshot({type:'png',path:'frames/'+name+'/'+String(i).padStart(3,'0')+'.png'})
+      if(i%25===0) console.log(name,i)
+      if(shots.has(i))await page.screenshot({type:'jpeg',quality:94,path:'preview/'+name+shots.get(i)+'.jpg'})
     }
     await page.close()
   }
