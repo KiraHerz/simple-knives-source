@@ -25,9 +25,10 @@ let render,frame=0,start=null,time=0
 let position=0,velocity=0,previous=null
 function draw(elapsed,progress=0){
   time=elapsed
-  // Stretch the macro shot without a hold. Return to full speed by
-  // the axial turn, so the drop and handle recoil keep their timing.
-  const t=elapsed-closeUpExtra*smooth(elapsed/(turnStart+closeUpExtra))
+  // Only the close-up runs on stretched time. Join the original roll
+  // before the drop without changing the speed of the knife at handoff.
+  const u=clamp(elapsed/(turnStart+closeUpExtra))
+  const t=elapsed-closeUpExtra*smooth(u)
   const w=stage.clientWidth, h=stage.clientHeight
   const aspect=w/h
   const wide=smooth((aspect-.5)/.83)
@@ -36,9 +37,12 @@ function draw(elapsed,progress=0){
   const targetX=-Math.min(.135,aspect*.14)
   const landing=mix(.24,.262,wide)
 
-  // Track along the hammered part first. Dolly distance changes
-  // geometrically so the pullback doesn't race through the close-up.
+  // Enter already travelling past the point. Unroll the steel into the
+  // macro shot, matching the original path and velocity before the fall.
+  const lead=(1-u)**3*(1+1.9*u)
   const pan=smooth((t+.36)/1.87)
+  const along=mix(.146,.132,smooth((aspect-1.22)/.58))
+  const track=mix(.262,.461,pan)-along*lead
   const retreat=smooth((t-.32)/1.46)
   const reframe=smooth((t-1.13)/.48)
   // Hold the wide framing through impact and the title reveal.
@@ -70,11 +74,11 @@ function draw(elapsed,progress=0){
   const bury=.026*seat*(2-seat)
   const shake=Math.exp(-6.7*after)*Math.sin(20*after)
   const torsion=Math.exp(-10*after)*Math.sin(24*after)
-  const tilt=angle-.052*shake
-  const roll=-3.27+.45*rollIn+2.702*turn+.033*torsion
-  const pitch=.039+.103*(1-smooth((t-strike+.64)/.64))-.009*torsion
+  const tilt=angle-.052*shake+mix(.046,.097,wide)*lead
+  const roll=-3.27+.45*rollIn+2.702*turn+.033*torsion-.845*lead
+  const pitch=.039+.103*(1-smooth((t-strike+.64)/.64))-.009*torsion+.16*lead
   const pose={length:size*h,angle:Math.PI+tilt,roll,pitch,mark:1,x:w/2,y:h/2,pin,bury,
-    zoom,landing,gazeX,gazeY,reframe,track:mix(.262,.461,pan),release:0,boardExit:0}
+    zoom,landing,gazeX,gazeY,reframe,track,release:0,boardExit:0}
   if(progress>0)liftKnife(pose,w,h,progress)
   render(pose,w,h)
   const title=smooth((after-.365)/.91)

@@ -59,7 +59,8 @@ try {
     const {strike,duration}=await page.evaluate(()=>window.sampleTiming)
     const fps=50, impact=Math.round(strike*fps), end=Math.ceil(duration*fps)
     const shots=new Map([
-      [0,'-macro'],[32,'-grain'],[53,'-pull'],[impact-32,'-wide'],[impact-27,'-turn'],
+      [0,'-macro'],[8,'-edge-in'],[18,'-reveal'],[32,'-grain'],[53,'-pull'],
+      [impact-32,'-wide'],[impact-27,'-turn'],
       [impact-19,'-open'],[impact-13,'-drop'],[impact-7,'-plunge'],[impact-2,'-fall'],[impact+4,'-contact'],
       [impact+12,'-return'],[impact+40,'-mask'],[end,'']
     ])
@@ -77,12 +78,14 @@ try {
       const letters=document.querySelector('.statement .typing')?.textContent||''
       return {camera:{reframe,zoom,gazeX,gazeY},angle,roll,pitch,bury,release,boardExit,length,pending,letters}
     },[t,u])
-    let lockedCamera
+    let lockedCamera,initialRoll
     const backtrack=[]
     for(let i=0;i<=end+steps;i++){
       const u=Math.max(0,i-end)/steps
       const state=await sample(Math.min(i/fps,duration),u)
       const {camera}=state
+      if(i===0)initialRoll=state.roll
+      if(i===32)assert.ok(state.roll-initialRoll>.70,'Expected over 40 degrees of roll by 640 ms')
       if(i>=end){
         if(state.release>0||state.boardExit>0)assert.ok(state.bury<0)
         if(u>.46)assert.equal(state.boardExit,1)

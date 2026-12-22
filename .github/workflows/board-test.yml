@@ -44,10 +44,12 @@ jobs:
             "$encoder" -loglevel error -framerate 50 -i "frames/$size/%03d.png" -vf "tpad=stop_mode=clone:stop_duration=1.35,format=yuv420p" -c:v libx264 -preset fast -crf 16 -movflags +faststart "preview/$size.mp4"
             # Separate loop for the scroll gesture, starting at the seated knife.
             first=$(cat "frames/$size/start.txt")
+            # Keep the opening in its own loop for a quick replay of the macro shot.
+            "$encoder" -loglevel error -framerate 50 -i "frames/$size/%03d.png" -filter_complex "trim=end_frame=$first,scale=$width:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" -final_delay 85 -loop 0 "preview/$size-opening.gif"
             "$encoder" -loglevel error -framerate 50 -start_number "$first" -i "frames/$size/%03d.png" -filter_complex "scale=$width:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" -final_delay 135 -loop 0 "preview/$size-scroll.gif"
             # Keep the inline GitHub preview small even with full-frame grain.
             # The H.264 file always retains all frames at the original size.
-            for rate in 50 25; do
+            for rate in 50 25 25; do
               "$encoder" -loglevel error -y -framerate 50 -i "frames/$size/%03d.png" -filter_complex "fps=$rate,scale=$width:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" -final_delay 140 -loop 0 "preview/$size.gif"
               if [ "$(stat -c %s "preview/$size.gif")" -lt 9800000 ]; then break; fi
               width=$((width * 9 / 10))
@@ -92,6 +94,10 @@ jobs:
           echo "$GITHUB_SHA" > source.txt
           cat > README.md <<'END'
           # Simple Knives · The Chef
+
+          ![Камера проходит от острия к чеканке](desktop-opening.gif)
+
+          [Начало на телефоне](mobile-opening.gif)
 
           При прокрутке нож выходит из доски и разворачивается перед надписью. Прокрутка вверх возвращает его в доску. В превью движение повторяется автоматически.
 
