@@ -23,6 +23,20 @@ const impact=strike+closeUpExtra, duration=impact+1.54
 const mix=(a,b,t)=>a+(b-a)*t
 let render,frame=0,start=null,time=0
 let position=0,velocity=0,previous=null
+// A slight twist about the embedded tip. No autonomous animation or
+// camera drift once the shot has settled. Touch stays scroll-only.
+let aimX=0,aimY=0,lookX=0,lookY=0
+function aim(event){
+  if(event.pointerType!=='mouse'||reduce.matches||time<impact||position>=.23)return
+  aimX=clamp(event.clientX/innerWidth)*2-1
+  aimY=clamp(event.clientY/innerHeight)*2-1
+  request()
+}
+function center(){
+  if(aimX===0&&aimY===0)return
+  aimX=aimY=0
+  request()
+}
 function draw(elapsed,progress=0){
   time=elapsed
   // Only the close-up runs on stretched time. Join the original roll
@@ -80,6 +94,9 @@ function draw(elapsed,progress=0){
   const pose={length:size*h,angle:Math.PI+tilt,roll,pitch,mark:1,x:w/2,y:h/2,pin,bury,
     zoom,landing,gazeX,gazeY,reframe,track,release:0,boardExit:0}
   if(progress>0)liftKnife(pose,w,h,progress)
+  const influence=smooth((after-.28)/.84)*(1-smooth(progress/.23))
+  pose.roll+=.114*lookX*influence
+  pose.pitch+=.035*lookY*influence
   render(pose,w,h)
   const title=smooth((after-.365)/.91)
   type.style.clipPath=title===1?'none':'inset('+(100-100*title)+'% 0 0)'
@@ -117,12 +134,19 @@ function tick(now){
     position=clamp(goal+(c*dt-delta)*decay)
     velocity=(velocity-rate*c*dt)*decay
   }
+  if(position>=.23)aimX=aimY=0
+  const follow=1-Math.exp(-7.5*dt)
+  lookX=mix(lookX,aimX,follow)
+  lookY=mix(lookY,aimY,follow)
+  const moving=Math.abs(aimX-lookX)+Math.abs(aimY-lookY)>.0009
+  if(!moving){lookX=aimX;lookY=aimY}
   draw(elapsed,position)
-  if(time<duration || position!==goal || velocity!==0)request()
+  if(time<duration || position!==goal || velocity!==0 || moving)request()
   else previous=null
 }
 function play(){
   cancelAnimationFrame(frame)
+  aimX=aimY=lookX=lookY=0
   frame=time=velocity=position=0
   start=previous=null
   window.scrollTo(0,0)
@@ -130,6 +154,7 @@ function play(){
 }
 function restore(){
   cancelAnimationFrame(frame)
+  aimX=aimY=lookX=lookY=0
   frame=velocity=0
   start=previous=null
   position=scrollFraction()
@@ -148,6 +173,9 @@ async function setup(){
   }
   addEventListener('scroll',request,{passive:true})
   addEventListener('resize',request)
+  addEventListener('pointermove',aim,{passive:true})
+  document.documentElement.addEventListener('pointerleave',center)
+  addEventListener('blur',center)
   button.addEventListener('click',play)
   reduce.addEventListener('change',restore)
   if(reduce.matches || window.scrollY>0)restore()

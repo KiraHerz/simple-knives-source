@@ -41,14 +41,26 @@ try {
     await check.waitForFunction(()=>document.querySelector('.statement').style.opacity==='0' &&
       document.querySelector('.hint').style.opacity==='1')
   }
+  // Compare just the product, clear of the replay and scroll controls.
+  const metal=async x=>{
+    await check.mouse.move(x,300)
+    await check.waitForTimeout(500)
+    return check.screenshot({clip:{x:470,y:140,width:175,height:300}})
+  }
+  await check.waitForFunction(()=>document.querySelector('.hint').style.opacity==='1')
+  assert.ok(!(await metal(90)).equals(await metal(1010)),'Steel should respond to the pointer')
+  console.log('Passed pointer lighting check')
   await scrollStory()
   await check.setViewportSize({width:390,height:844})
   await scrollStory()
   console.log('Passed desktop and mobile native scroll in both directions')
+  await check.setViewportSize({width:1100,height:720})
   await check.emulateMedia({reducedMotion:'reduce'})
   await check.reload()
   await replay.waitFor({state:'visible'})
   assert.equal(await check.locator('h1').evaluate(n=>getComputedStyle(n).opacity),'1')
+  assert.ok((await metal(90)).equals(await metal(1010)),'Reduced motion should hold the knife still')
+  await check.setViewportSize({width:390,height:844})
   await scrollStory()
   assert.deepEqual(errors,[])
   console.log('Passed replay, resize, reduced motion and console checks')
