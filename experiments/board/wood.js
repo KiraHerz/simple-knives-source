@@ -159,20 +159,25 @@ export function mountBoard({scene,mesh,geo,n,uniforms,camera}){
   scene.add(rig)
   const a=geo.attributes.position
   const tip=new Vector3((a.getX(0)+a.getX(n/2))/2,a.getY(0),0)
-  const anchor=new Vector3(),end=new Vector3()
+  const anchor=new Vector3(),end=new Vector3(),freeOrigin=new Vector3()
   return (pose,w,h)=>{
     const aspect=w/h, narrow=aspect<.85
     const scale=Math.min(1.118,aspect*.877)
     rig.scale.setScalar(scale)
     rig.rotation.set(narrow?.235:.125,-.205,0,'XYZ')
-    rig.position.set(0,-pose.landing,0)
+    const level=pose.landing+.60*pose.boardExit
+    rig.position.set(0,-level,0)
+    rig.visible=pose.boardExit<1
     rig.updateMatrixWorld()
     // The true mesh point penetrates the wood. Lock a point just above
     // it at contact so that the surface occludes the buried steel.
     anchor.copy(tip)
     anchor.y-=pose.bury
     anchor.multiplyScalar(mesh.scale.x).applyQuaternion(mesh.quaternion)
-    mesh.position.copy(pose.pin).sub(anchor)
+    // makeView has already placed the free model. Blend in world space
+    // so the pivot can move without swapping models or using a fade.
+    freeOrigin.copy(mesh.position)
+    mesh.position.copy(pose.pin).sub(anchor).lerp(freeOrigin,pose.release)
     // Follow a point in the steel, then release the camera to frame
     // both objects. One perspective lens for the whole take.
     focus.set(.021,.5-pose.track,0).multiplyScalar(mesh.scale.x)
@@ -181,9 +186,12 @@ export function mountBoard({scene,mesh,geo,n,uniforms,camera}){
       focus.x+(pose.gazeX-focus.x)*pose.reframe,
       focus.y+(pose.gazeY-focus.y)*pose.reframe,
       distance/pose.zoom+focus.z*(1-pose.reframe))
-    studio.value=pose.landing
+    studio.value=level
+    if(!rig.visible)return
     // The part of the blade under the top cannot cast a moving shadow.
-    contact.copy(pose.pin)
+    if(pose.bury<0){
+      contact.copy(tip).multiplyScalar(mesh.scale.x).applyQuaternion(mesh.quaternion).add(mesh.position)
+    }else contact.copy(pose.pin)
     end.set(0,-.415,0).multiplyScalar(mesh.scale.x).applyQuaternion(mesh.quaternion).add(mesh.position)
     rig.worldToLocal(contact)
     rig.worldToLocal(end)
@@ -193,6 +201,6 @@ export function mountBoard({scene,mesh,geo,n,uniforms,camera}){
       v.z-=v.y*.54
     }
     reach.copy(end).sub(contact)
-    data.incision.value=pose.bury/.026
+    data.incision.value=Math.max(0,pose.bury/.026)
   }
 }

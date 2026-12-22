@@ -1,11 +1,14 @@
 import { Vector3 } from 'three'
 import { makeView } from '../../src/sculpture.js'
 import { mountBoard } from './wood.js'
+import { liftKnife, makeStatement, exitWordmark } from './transition.js'
 
 const stage=document.querySelector('main')
 const product=stage.querySelector('.product')
 const type=stage.querySelector('h1')
 const button=stage.querySelector('button')
+const hint=stage.querySelector('.hint')
+const drawStatement=makeStatement(stage.querySelector('.statement'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 const pin=new Vector3()
 const clamp=x=>Math.min(1,Math.max(0,x))
@@ -19,7 +22,8 @@ const dropStart=1.28, pivotStart=1.35, strike=2.04
 const impact=strike+closeUpExtra, duration=impact+1.54
 const mix=(a,b,t)=>a+(b-a)*t
 let render,frame=0,start=null,time=0
-function draw(elapsed){
+let position=0,velocity=0,previous=null
+function draw(elapsed,progress=0){
   time=elapsed
   // Stretch the macro shot without a hold. Return to full speed by
   // the axial turn, so the drop and handle recoil keep their timing.
@@ -70,24 +74,62 @@ function draw(elapsed){
   const roll=-3.27+.45*rollIn+2.702*turn+.033*torsion
   const pitch=.039+.103*(1-smooth((t-strike+.64)/.64))-.009*torsion
   const pose={length:size*h,angle:Math.PI+tilt,roll,pitch,mark:1,x:w/2,y:h/2,pin,bury,
-    zoom,landing,gazeX,gazeY,reframe,track:mix(.262,.461,pan)}
+    zoom,landing,gazeX,gazeY,reframe,track:mix(.262,.461,pan),release:0,boardExit:0}
+  if(progress>0)liftKnife(pose,w,h,progress)
   render(pose,w,h)
   const title=smooth((after-.365)/.91)
   type.style.clipPath=title===1?'none':'inset('+(100-100*title)+'% 0 0)'
-  type.style.opacity=title>0?'1':'0'
-  button.style.opacity=smooth((after-1.06)/.38)
-  button.disabled=after<1.06
+  const visible=exitWordmark(type,progress)
+  type.style.opacity=title>0?visible:0
+  drawStatement(progress)
+  const controls=smooth((after-1.06)/.38)*(1-smooth(progress/.095))
+  button.style.opacity=hint.style.opacity=controls
+  button.disabled=controls===0
   return pose
 }
+function scrollFraction(){
+  const span=document.scrollingElement.scrollHeight-document.documentElement.clientHeight
+  const u=clamp(window.scrollY/Math.max(1,span))
+  return reduce.matches ? Math.round(u) : u
+}
+function request(){
+  if(!frame)frame=requestAnimationFrame(tick)
+}
 function tick(now){
+  frame=0
   start??=now
-  draw(Math.min(duration,(now-start)/1000))
-  frame=time<duration ? requestAnimationFrame(tick) : 0
+  const elapsed=time===duration ? duration : Math.min(duration,(now-start)/1000)
+  // Early input stays in the document. Let the tip land before lifting it.
+  const goal=elapsed>=impact+.25 ? scrollFraction() : 0
+  const dt=previous===null ? 1/60 : Math.min(.05,(now-previous)/1000)
+  previous=now
+  // Critically damped native scroll, matching the first chapter of the site.
+  const delta=goal-position
+  if(reduce.matches || (Math.abs(delta)<.00008&&Math.abs(velocity)<.0015)){
+    position=goal
+    velocity=0
+  }else{
+    const rate=14, decay=Math.exp(-rate*dt), c=velocity-rate*delta
+    position=clamp(goal+(c*dt-delta)*decay)
+    velocity=(velocity-rate*c*dt)*decay
+  }
+  draw(elapsed,position)
+  if(time<duration || position!==goal || velocity!==0)request()
+  else previous=null
 }
 function play(){
   cancelAnimationFrame(frame)
-  start=null
-  frame=requestAnimationFrame(tick)
+  frame=time=velocity=position=0
+  start=previous=null
+  window.scrollTo(0,0)
+  request()
+}
+function restore(){
+  cancelAnimationFrame(frame)
+  frame=velocity=0
+  start=previous=null
+  position=scrollFraction()
+  draw(duration,position)
 }
 async function setup(){
   const view=await makeView(product,mountBoard)
@@ -95,17 +137,16 @@ async function setup(){
   render=view
   await Promise.all([type.querySelector('img').decode(),document.fonts.ready])
   draw(0) // Warm up both materials before the time-based drop.
-  addEventListener('resize',()=>draw(time))
-  button.addEventListener('click',play)
-  reduce.addEventListener('change',()=>{
-    cancelAnimationFrame(frame)
-    draw(duration)
-  })
   if(new URLSearchParams(location.search).has('frames')){
     window.sampleTiming={strike:impact,duration}
     window.seekSample=draw
+    return
   }
-  else if(reduce.matches)draw(duration)
+  addEventListener('scroll',request,{passive:true})
+  addEventListener('resize',request)
+  button.addEventListener('click',play)
+  reduce.addEventListener('change',restore)
+  if(reduce.matches || window.scrollY>0)restore()
   else play()
 }
 setup().catch(e=>{

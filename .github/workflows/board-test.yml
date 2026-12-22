@@ -42,6 +42,9 @@ jobs:
             width=840
             if test "$size" = mobile; then width=360; fi
             "$encoder" -loglevel error -framerate 50 -i "frames/$size/%03d.png" -vf "tpad=stop_mode=clone:stop_duration=1.35,format=yuv420p" -c:v libx264 -preset fast -crf 16 -movflags +faststart "preview/$size.mp4"
+            # Separate loop for the scroll gesture, starting at the seated knife.
+            first=$(cat "frames/$size/start.txt")
+            "$encoder" -loglevel error -framerate 50 -start_number "$first" -i "frames/$size/%03d.png" -filter_complex "scale=$width:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" -final_delay 135 -loop 0 "preview/$size-scroll.gif"
             # Keep the inline GitHub preview small even with full-frame grain.
             # The H.264 file always retains all frames at the original size.
             for rate in 50 25; do
@@ -90,9 +93,11 @@ jobs:
           cat > README.md <<'END'
           # Simple Knives · The Chef
 
-          Тест первого экрана. Камера отходит от чеканки, нож разворачивается и входит в доску. Анимация повторяется автоматически.
+          При прокрутке нож выходит из доски и разворачивается перед надписью. Прокрутка вверх возвращает его в доску. В превью движение повторяется автоматически.
 
-          ![Нож входит в доску из ореха](desktop.gif)
+          ![Переход ко второму блоку](desktop-scroll.gif)
+
+          [Переход на телефоне](mobile-scroll.gif) · [Вся анимация с первого кадра](desktop.gif)
 
           [Видео для компьютера, 50 кадров/с](desktop.mp4) · [Видео для телефона, 50 кадров/с](mobile.mp4)
 
