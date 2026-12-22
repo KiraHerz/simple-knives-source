@@ -14,12 +14,16 @@ function smooth(t){
   return u*u*(3-2*u)
 }
 // The same clock drives the camera, steel and type, including on Replay.
-const strike=2.04, duration=strike+1.54
-const dropStart=1.28, pivotStart=1.35
+const closeUpExtra=.32, turnStart=1.06
+const dropStart=1.28, pivotStart=1.35, strike=2.04
+const impact=strike+closeUpExtra, duration=impact+1.54
 const mix=(a,b,t)=>a+(b-a)*t
 let render,frame=0,start=null,time=0
-function draw(t){
-  time=t
+function draw(elapsed){
+  time=elapsed
+  // Stretch the macro shot without a hold. Return to full speed by
+  // the axial turn, so the drop and handle recoil keep their timing.
+  const t=elapsed-closeUpExtra*smooth(elapsed/(turnStart+closeUpExtra))
   const w=stage.clientWidth, h=stage.clientHeight
   const aspect=w/h
   const wide=smooth((aspect-.5)/.83)
@@ -33,8 +37,8 @@ function draw(t){
   const pan=smooth((t+.36)/1.87)
   const retreat=smooth((t-.32)/1.46)
   const reframe=smooth((t-1.13)/.48)
-  const push=smooth((t-strike+.18)/.75)
-  const overview=mix(.874,1,push)
+  // Hold the wide framing through impact and the title reveal.
+  const overview=.874
   const zoom=overview*Math.exp((1-retreat)*Math.log(mix(4.95,8.75,wide)))
   // Release the camera while the knife is still rolling, so tracking
   // never cancels out the plunge at the end of the pullback.
@@ -45,7 +49,7 @@ function draw(t){
   // Keep the handle in view as the spine turns towards the lens.
   // The point is already descending as the broad face rotates into view.
   const rollIn=smooth((t+.26)/1.53)
-  const turn=smooth((t-1.06)/.94)
+  const turn=smooth((t-turnStart)/.94)
   const arc=clamp((t-pivotStart)/(strike-pivotStart))
   const swingIn=arc*arc*(1.72-.72*arc)
   const high=mix(.49,.958,wide)+.097*(1-pan)
@@ -73,6 +77,7 @@ function draw(t){
   type.style.opacity=title>0?'1':'0'
   button.style.opacity=smooth((after-1.06)/.38)
   button.disabled=after<1.06
+  return pose
 }
 function tick(now){
   start??=now
@@ -97,7 +102,7 @@ async function setup(){
     draw(duration)
   })
   if(new URLSearchParams(location.search).has('frames')){
-    window.sampleTiming={strike,duration}
+    window.sampleTiming={strike:impact,duration}
     window.seekSample=draw
   }
   else if(reduce.matches)draw(duration)

@@ -30,12 +30,21 @@ try {
     const {strike,duration}=await page.evaluate(()=>window.sampleTiming)
     const fps=50, impact=Math.round(strike*fps), end=Math.ceil(duration*fps)
     const shots=new Map([
-      [0,'-macro'],[32,'-grain'],[53,'-pull'],[70,'-wide'],[75,'-turn'],
-      [83,'-open'],[impact-13,'-drop'],[impact-7,'-plunge'],[impact-2,'-fall'],[impact+4,'-contact'],
+      [0,'-macro'],[32,'-grain'],[53,'-pull'],[impact-32,'-wide'],[impact-27,'-turn'],
+      [impact-19,'-open'],[impact-13,'-drop'],[impact-7,'-plunge'],[impact-2,'-fall'],[impact+4,'-contact'],
       [impact+12,'-return'],[impact+40,'-mask'],[end,'']
     ])
+    let lockedCamera
     for(let i=0;i<=end;i++){
-      await page.evaluate(t=>window.seekSample(t),i/fps)
+      const camera=await page.evaluate(t=>{
+        const {reframe,zoom,gazeX,gazeY}=window.seekSample(t)
+        return {reframe,zoom,gazeX,gazeY}
+      },i/fps)
+      if(i===impact){
+        assert.equal(camera.reframe,1)
+        lockedCamera=camera
+      }
+      if(i>impact)assert.deepEqual(camera,lockedCamera,'Camera moved after impact at frame '+i)
       await page.screenshot({type:'png',path:'frames/'+name+'/'+String(i).padStart(3,'0')+'.png'})
       if(i%25===0) console.log(name,i)
       if(shots.has(i)){
