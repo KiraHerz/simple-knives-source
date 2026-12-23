@@ -43,7 +43,29 @@ try {
     const seek = async screens => {
       await page.evaluate(n => window.scrollTo(0, Math.round(n * document.querySelector('.stage').clientHeight)), screens)
     }
+    const settled = () => page.waitForFunction(() => {
+      const button = document.querySelector('.replay')
+      return !button.disabled && button.style.opacity === '1' &&
+        document.querySelector('.wordmark').style.clipPath === 'none'
+    })
+    await settled()
     await shot('hero')
+    await page.locator('.replay').click()
+    await page.waitForFunction(() => document.querySelector('.replay').disabled)
+    await settled()
+    await seek(.54)
+    await page.waitForFunction(() => document.querySelector('.replay').disabled &&
+      getComputedStyle(document.querySelector('.wordmark')).opacity < .75)
+    await shot('lift')
+    await seek(2.68)
+    await page.waitForFunction(() => document.querySelector('.statement').style.opacity === '1'
+      && !document.querySelector('.statement .pending') && !document.querySelector('.typing'))
+    await shot('statement')
+    await seek(0)
+    await settled()
+    await page.waitForFunction(() => document.querySelector('.statement').style.opacity === '0')
+    assert.equal(await page.locator('.product.rendered canvas').count(), 1)
+    console.log(view, 'replay, lift and reverse passed')
     await seek(8.13)
     await page.waitForFunction(() => ['.handle-heading', '.cut-labels'].every(s => getComputedStyle(document.querySelector(s)).opacity === '1'))
     await shot('handle')
@@ -64,6 +86,9 @@ try {
     await page.locator('#build').waitFor({ state: 'visible' })
     await shot('set')
     assert.ok(await page.locator('.product.rendered canvas').count())
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.waitForFunction(() => !document.querySelector('.loader') &&
+      !document.querySelector('.product canvas') && document.querySelector('.replay')?.disabled)
     assert.deepEqual(errors, [])
     await page.close()
   }

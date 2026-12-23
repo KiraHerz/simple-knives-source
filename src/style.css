@@ -37,10 +37,22 @@ h2 {font:500 5vw/1.08 var(--serif); letter-spacing:-.036em}
 .stage {background:var(--ink)}
 .scene {overflow:hidden}
 .intro {background:var(--paper)}
-.wordmark {position:absolute;width:100%;top:47.55%;transform:translateY(-50%)}
+.wordmark {position:absolute;width:100%;top:43.5%;transform:translateY(-50%)}
 .wordmark img,.chef-type img,.gallery h2 img,.ribbon img {width:100%;height:auto}
-.scroll-hint {position:absolute;bottom:4%;left:2.1%;display:flex;align-items:center;gap:12px;
- font-size:clamp(11px,.76vw,16px);letter-spacing:-.025em}
+.replay,.scroll-hint {position:absolute;bottom:max(2.6%,env(safe-area-inset-bottom));display:flex;align-items:center;
+ min-height:44px;gap:12px;letter-spacing:-.025em}
+.scroll-hint {right:2.1%;flex-direction:row-reverse;font-size:clamp(11px,.76vw,16px)}
+.replay {left:2.1%;gap:10px;padding:0;color:inherit;background:transparent;border:0;cursor:pointer;
+ font:400 clamp(12px,.82vw,16px)/1 var(--sans)}
+.replay svg {width:18px;height:18px;transition:transform .45s}
+.replay:hover svg {transform:rotate(-60deg)}
+.replay:focus-visible {outline:1px solid;outline-offset:4px}
+.replay:disabled {visibility:hidden}
+@media (max-aspect-ratio:4/5) {
+  .wordmark {top:45%}
+  .replay {left:5%}
+  .scroll-hint {right:5%}
+}
 .scroll-hint i {width:1px;height:2.2em;position:relative;background:#cececb;overflow:hidden}
 .scroll-hint i::after {content:"";position:absolute;inset:0;background:#111;animation:guide 2.4s cubic-bezier(.65,0,.25,1) infinite}
 @keyframes guide {0%{transform:translateY(-100%)}75%,100%{transform:translateY(100%)}}
@@ -129,8 +141,6 @@ h2 {font:500 5vw/1.08 var(--serif); letter-spacing:-.036em}
 .tile span::after {content:'';display:inline-block;width:.68em;height:.68em;background:var(--finish);margin-left:.4em;border-radius:50%}
 
 @media (max-aspect-ratio: 6/5) {
-  .wordmark {top:48%}
-  .scroll-hint {left:5%}
   .macro-copy {left:5%;top:12%}
   .macro-copy h2,.poem h2 {font-size:9.1vw}
   .macro-copy p {margin-top:5px}

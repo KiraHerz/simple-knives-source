@@ -1,4 +1,5 @@
 import { makeView } from './sculpture.js'
+import { boardPose, motionProgress, impact, duration } from './intro.js'
 import { sectionFocus } from './section.js'
 import { mountSet } from './set.js'
 import { mountCollection } from './collection.js'
@@ -45,16 +46,6 @@ function storyTime(screens) {
   return introEnd+screens-introDistance
 }
 
-// Integrate smoothstep velocity ramps. Separate acceleration and braking
-// distances let the model settle gently without a pause at the frame edge.
-function motionProgress(u,ramp=.185,brake=ramp) {
-  const slowing=u>1-brake
-  const span=slowing ? brake : ramp
-  const d=slowing ? 1-u : u
-  const r=d/span
-  const a=(d<span ? span*r*r*r*(1-.5*r) : d-span/2)/(1-(ramp+brake)/2)
-  return slowing ? 1-a : a
-}
 const fade=(node,value)=>{node.style.opacity=value}
 const move=(node,x,y)=>{node.style.transform=`translate3d(${x}px,${y}px,0)`}
 
@@ -80,46 +71,49 @@ let statementAbove
 let renderModel,mouseX=0,mouseY=0,pointerX=0,pointerY=0
 
 const loader=el('.loader'), digits=loader.firstElementChild, wordmark=hero.firstElementChild
-const openingEnd=2.3
-let loadStart=null, revealStart=null, skipStart=null, artworkReady=false
+const replay=el('.replay')
+let loadStart=null, revealStart=null, filmStart=null, artworkReady=false
+let filmTime=duration
 if(reduced.matches || window.scrollY>0 || (location.hash && location.hash!=='#top')) {
   loader.remove()
 } else {
   Promise.allSettled([wordmark.decode(),document.fonts.ready]).then(()=>{artworkReady=true})
 }
 
-// The first 3D frames are rendered behind the paper while the number climbs.
-// The counter follows a short easing curve, gated on the artwork and model.
+// Keep the site's counter, then start the close-up as the paper clears.
 function openingTime(seconds,scrollY) {
-  if(!loader.isConnected)return openingEnd
-  loadStart??=seconds
-  const age=seconds-loadStart
-  const ready=artworkReady && renderModel!==undefined
-  if(age>=1.85 && (ready || age>=3.5))revealStart??=seconds
-  // Keep the native scroll moving. A small input accelerates the reveal;
-  // a restored scroll position or a jump past the turn bypasses it.
-  if(scrollY>0)skipStart??=seconds
-  const normal=revealStart===null ? 0 : seconds-revealStart
-  const skip=skipStart===null ? 0 : .24+5.5*(seconds-skipStart)
-  const time=Math.max(normal,skip)
-  if(time>=openingEnd || (scrollY>0 && (age<.12 || scrollY>=height*spinDistance))) {
+  if(loader.isConnected){
+    loadStart??=seconds
+    const age=seconds-loadStart
+    const ready=artworkReady && renderModel!==undefined
+    if(age>=1.85 && (ready || age>=3.5))revealStart??=seconds
+    const reveal=revealStart===null ? 0 : seconds-revealStart
+    const progress=1-(1-unit(.09,1.85,age))**2
+    const value=revealStart===null ? Math.min(ready?99:96,Math.floor(progress*100)) : 100
+    if(digits.textContent!==String(value))digits.textContent=value
+    const blur=step(.02,.36,reveal)
+    digits.style.filter=`blur(${20*blur}px)`
+    fade(digits,1-blur)
+    fade(loader,1-step(.16,.54,reveal))
+    if(scrollY===0 && reveal<.54)return 0
     loader.remove()
-    wordmark.style.removeProperty('filter')
-    wordmark.style.removeProperty('transform')
-    return openingEnd
+    if(scrollY===0 && renderModel)filmStart=seconds
   }
-  const progress=1-(1-unit(.09,1.85,age))**2
-  const value=revealStart===null ? Math.min(ready?99:96,Math.floor(progress*100)) : 100
-  if(!skip && digits.textContent!==String(value))digits.textContent=value
-  const blur=step(.24,.65,time)
-  digits.style.filter=`blur(${20*blur}px)`
-  fade(digits,1-blur)
-  fade(loader,1-step(.36,1.08,time))
-  const focus=1-step(1.09,2.14,time)
-  wordmark.style.filter=`blur(${Math.min(width*.052,72)*focus**2}px)`
-  wordmark.style.transform=`translate3d(0,${Math.min(width*.034,46)*focus}px,0)`
-  return time
+  // Direct links, restored positions and large jumps skip the whole film.
+  if(!renderModel || scrollY>=height)filmStart=null
+  if(filmStart===null)return duration
+  const age=Math.max(0,Math.min(duration,seconds-filmStart))
+  if(age===duration)filmStart=null
+  return age
 }
+
+replay.addEventListener('click',()=>{
+  window.scrollTo(0,0)
+  scrollPos=velocity=mouseX=mouseY=pointerX=pointerY=0
+  filmStart=performance.now()/1000
+  filmTime=0
+  request()
+})
 
 function layout() {
   width=stage.clientWidth
@@ -222,10 +216,16 @@ function drawStory(t,opening,section) {
   const into=(a,b)=>step(a,b,t)
   const turn=into(0,spinEnd), leave=into(1.97,2.72), lift=into(1.71,2.63)
   const depart=motionProgress(unit(1.54,2.36,t),.27)
+  const board=!!renderModel && t<3.6
   const out=into(.025,.88)
   hero.style.transform=`translate3d(0,calc(-50% - ${out*36}svh),0) scale(${1+.14*out})`
-  fade(hero,step(1.09,1.96,opening)*(1-into(.08,.635)))
-  fade(hint,step(1.65,openingEnd,opening)*(1-into(.01,.28)))
+  const titleReveal=board ? step(impact+.365,impact+1.275,opening) : 1
+  hero.style.clipPath=titleReveal===1?'none':`inset(${100*(1-titleReveal)}% 0 0)`
+  fade(hero,1-into(.08,.635))
+  const controls=(board ? step(impact+1.06,impact+1.44,opening) : 1)*(1-into(0,spinEnd*.095))
+  fade(hint,controls)
+  fade(replay,controls)
+  replay.disabled=!board || controls===0
   drawStatement(t)
 
   fade(black,lift===0||t>=studyAt?0:1)
@@ -273,7 +273,19 @@ function drawStory(t,opening,section) {
   fade(study,inStudy ? 1 : 0)
 
   let p
-  if(t<3.6) {
+  if(board) {
+    // At the last typed character the model is horizontal. Continue the
+    // existing exit in the same lens until it has left the frame.
+    p=boardPose(opening,clamp(t/spinEnd),w,h,pointerX,pointerY)
+    p.x+=w*.04*leave/p.zoom
+    p.y-=h*(.068*depart+.91*leave)/p.zoom
+    p.length*=1-.061*depart
+    p.angle+=pi*(.037*depart+.068*leave)
+    p.roll+=pi*depart
+    p.pitch+=.19*depart+.11*leave
+    p.opacity=1-into(2.44,2.66)
+  } else if(t<3.6) {
+    // The poster still follows the original scroll path without WebGL.
     const spin=motionProgress(unit(0,spinEnd,t))
     const arc=Math.sin(turn*pi)
     const heroLength=compact ? Math.min(h*1.35,w*2.15) : h*1.4972
@@ -321,17 +333,11 @@ function drawStory(t,opening,section) {
     p=drawStudy(t-studyAt)
   }
   // The pointer turns the model itself in the opening and macro shots.
-  const rest=1-into(.02,.35)
+  const rest=board ? 0 : 1-into(.02,.35)
   const hold=into(1.16,1.42)*(1-into(1.55,1.84))
   const response=t<3.6 ? rest+hold : t<studyAt ? 1-step(.08,.72,Math.abs(Math.sin(p.roll))) : 0
   p.roll+=response*.115*pointerX
   p.pitch+=response*.054*pointerY
-  if(opening<openingEnd) {
-    const settle=1-step(.33,1.52,opening)
-    p.y+=h*.042*settle
-    p.roll-=.56*settle
-    p.pitch+=.08*settle
-  }
   fade(product,p.opacity)
   if(p.opacity>.001) {
     if(renderModel) {
@@ -378,7 +384,10 @@ function paint(ms) {
     velocity=0
     dirty=false
   }
-  const target=window.scrollY
+  filmTime=openingTime(ms*.001,window.scrollY)
+  // Keep short early gestures in native scroll. Release their motion
+  // once the tip has landed, just as in the stand-alone film.
+  const target=filmTime<impact+.25 && filmStart!==null ? 0 : window.scrollY
   // Carry velocity between wheel steps while the knife is on stage.
   // Long jumps (e.g. skip to collection) still land directly.
   const delta=target-scrollPos
@@ -409,14 +418,13 @@ function paint(ms) {
   const section=canCut ? unit(cutAt,cutAt+cutDistance,clock) : 0
   const t=clock-cutDistance*(canCut?section:unit(4.2,5.9+cutDistance,clock))
   if (!reduced.matches) {
-    const intro=openingTime(ms*.001,target)
-    if(t<storyEnd+1.1)drawStory(t,intro,section)
+    if(t<storyEnd+1.1)drawStory(t,filmTime,section)
     drawEditorial(scrollPos)
   }
   collection.paint(scrollPos)
   const turning=t<studyAt && Math.max(Math.abs(mouseX-pointerX),Math.abs(mouseY-pointerY))>.0001
   if(!reduced.matches && !document.hidden &&
-    (scrollPos!==target || velocity!==0 || loader.isConnected || turning))request()
+    (scrollPos!==target || velocity!==0 || loader.isConnected || filmStart!==null || turning))request()
   else previous=0
 }
 if(!reduced.matches) {
@@ -434,9 +442,10 @@ if(!reduced.matches) {
     if(scrollPos<studyScroll*height)request()
   }
   window.addEventListener('pointermove',ev=>{
-    if(ev.pointerType==='mouse' && width && height)aim(ev.clientX/width*2-1,ev.clientY/height*2-1)
+    if(ev.pointerType==='mouse' && filmTime>=impact && width && height)aim(ev.clientX/width*2-1,ev.clientY/height*2-1)
   },{passive:true})
   document.documentElement.addEventListener('pointerleave',()=>aim(0,0))
+  window.addEventListener('blur',()=>aim(0,0))
 }
 function invalidate() {dirty=true; request()}
 new ResizeObserver(invalidate).observe(document.body)

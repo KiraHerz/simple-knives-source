@@ -4,6 +4,8 @@ import {
   RepeatWrapping
 } from 'three'
 import { makeSection } from './section.js'
+import { mountBoard } from './wood.js'
+import { boardLighting } from './steel.js'
 
 // Coordinates are normalized to the artwork. Use the same UV projection as
 // in the storyboard, including its transparent margins and non-square pixels.
@@ -119,6 +121,9 @@ varying vec3 bladeX,bladeY;
 varying vec2 useUV;
 varying vec3 viewN, localN;
 varying vec2 across;
+#ifdef BOARD_LIGHT
+varying vec3 eyeRay;
+#endif
 void main(){
   useUV=uv;
   edgeDistance=margins;
@@ -127,7 +132,11 @@ void main(){
   bladeX=normalize(normalMatrix[0]);
   bladeY=normalize(normalMatrix[1]);
   across=normalize(vec2(bladeY.y,-bladeY.x));
-  gl_Position=projectionMatrix*(modelViewMatrix*vec4(position,1.));
+  vec4 eye=modelViewMatrix*vec4(position,1.);
+  #ifdef BOARD_LIGHT
+  eyeRay=eye.xyz;
+  #endif
+  gl_Position=projectionMatrix*eye;
 }`
 
 // The studio is fixed in view space. The surface normals, including the
@@ -138,19 +147,23 @@ uniform sampler2D hammerMap;
 uniform sampler2D ribbon;
 uniform sampler2D polish;
 uniform float mark, tilt;
+#ifdef BOARD_LIGHT
+uniform float boardLevel;
+#endif
 varying vec2 edgeDistance;
 varying vec3 bladeX,bladeY;
 varying vec2 useUV;
 varying vec3 viewN, localN;
 varying vec2 across;
+#ifdef BOARD_LIGHT
+varying vec3 eyeRay;
+#endif
 float band(float x, float width){
   float t=x/width;
   return exp(-t*t);
 }
 void main() {
   vec2 st=useUV;
-  // Keep the perspective silhouette, but don't move reflections during a pan.
-  const vec3 V=vec3(0.,0.,1.);
   vec3 surface=normalize(viewN);
   vec3 objectN=normalize(localN);
   vec2 along=vec2(-across.y,across.x);
@@ -165,6 +178,12 @@ void main() {
   float rim=clamp(hammerData.b/3.,-.15,.15);
   float detail=face*(1.-roundness)*smoothstep(.93,1.,texel.a)
                *smoothstep(.004,.027,min(edgeDistance.x,edgeDistance.y));
+  #ifdef BOARD_LIGHT
+  vec3 V=normalize(-eyeRay);
+  ${boardLighting}
+  #else
+  // Keep the perspective silhouette, but don't move reflections during a pan.
+  const vec3 V=vec3(0.,0.,1.);
   // The gradients and fine grind turn with the metal, including the back.
   vec2 slope=relief*vec2(.46,.51)+vec2((.81-base.g)*.39,0.);
   vec3 N=normalize(surface+(bladeX*slope.x+bladeY*slope.y)*detail);
@@ -214,6 +233,7 @@ void main() {
   float fine=texture2D(polish,grindUV*vec2(3.2,3.8)).g-.5;
   float grain=texture2D(polish,st*vec2(1.05,6.53)).b-.5;
   col+=(satinGrain*.064+fine*.087+grain*.038)*mix(.78,.93,roundness);
+  #endif
   // Roll off the very brightest whites, keeping the texture in the light.
   vec3 peak=max(col-.83,vec3(0.));
   col-=peak*peak/(peak+.232);
@@ -293,12 +313,16 @@ export async function makeView(root) {
     mark:{value:0},tilt:{value:0}
   }
   const material=new ShaderMaterial({vertexShader,fragmentShader,uniforms})
+  // Two lighting setups share one mesh, texture set and WebGL context.
+  const openingMaterial=new ShaderMaterial({vertexShader,fragmentShader,defines:{BOARD_LIGHT:1},
+    uniforms:{...uniforms,boardLevel:{value:0}}})
   const {geo,n}=sculpture(artwork)
   const mesh=new Group()
   const intact=new Mesh(geo,material)
   const section=makeSection(geo,material,n)
   mesh.add(intact,section.group)
   scene.add(mesh)
+  const placeBoard=mountBoard({scene,mesh,geo,n,uniforms:openingMaterial.uniforms,camera})
   let width,height,lost=false
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
@@ -329,6 +353,8 @@ export async function makeView(root) {
     if(section.group.visible)section.spread(p.spread)
     uniforms.tilt.value=Math.sin(p.roll)
     uniforms.mark.value=p.mark
+    intact.material=p.pin ? openingMaterial : material
+    placeBoard(p,w,h)
     renderer.render(scene,camera)
     if(section.group.visible)section.project(camera,p.guides,w,h)
     root.classList.add('rendered')
